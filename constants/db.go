@@ -1,5 +1,6 @@
 package constants
 
 const (
-	DBTypePostgres string = "postgres"
+	DBTypePostgres = "postgres"
+	DBTypeSQLite   = "sqlite"
 )

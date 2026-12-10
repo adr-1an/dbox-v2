@@ -2,63 +2,22 @@ package init_condition
 
 import (
 	"app/app_state"
-	"app/constants"
-	"database/sql"
 	"fmt"
-	"log"
-	"os"
 )
 
-// HandleInit initializes the database by creating the "migrations" table.
-func HandleInit(args []string, state *app_state.AppState) {
-	args = args[1:]
-
-	var opts struct {
-		verbose bool
+func HandleInit(state *app_state.AppState, verbose bool) error {
+	if verbose {
+		fmt.Fprintf(state.Out, "Creating the migrations table for %s...\n", state.DatabaseType)
 	}
-
-	for _, arg := range args {
-		switch arg {
-		case constants.OptVerboseFull, constants.OptVerbose:
-			opts.verbose = true
-		default:
-			fmt.Println("Unknown option:", arg)
-			return
-		}
-	}
-
-	fmt.Printf("Initializing %s...\n", constants.Name)
-	if opts.verbose {
-		fmt.Println("Running table creation query...")
-	}
-
-	var err error
-	switch db := state.DB.(type) {
-	case *sql.DB:
-		if opts.verbose {
-			fmt.Println("Detected database type:", constants.DBTypePostgres)
-		}
-		switch os.Getenv("DB_TYPE") {
-		case constants.DBTypePostgres:
-			_, err = db.Exec(`
+	_, err := state.DB.Exec(`
 CREATE TABLE IF NOT EXISTS schema_migrations (
-    id TEXT PRIMARY KEY,
+    id TEXT NOT NULL PRIMARY KEY,
     checksum TEXT NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`)
-		}
-	default:
-		fmt.Println("Unsupported DB type.")
-		return
-	}
 	if err != nil {
-		log.Println(err)
-		return
+		return fmt.Errorf("create migrations table: %w", err)
 	}
-
-	if opts.verbose {
-		fmt.Println("Created migrations table.")
-	}
-
-	fmt.Println("Database initialized.")
+	fmt.Fprintln(state.Out, "Database initialized.")
+	return nil
 }

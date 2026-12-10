@@ -2,76 +2,47 @@ package status_condition
 
 import (
 	"app/app_state"
-	"app/constants"
-	"database/sql"
+	"app/helpers/db"
+	"errors"
 	"fmt"
-	"log"
 	"os"
 )
 
-func HandleStatus(args []string, state *app_state.AppState) {
-	args = args[1:]
-
-	type migration struct {
-		id      string
-		applied bool
+func HandleStatus(state *app_state.AppState) error {
+	ids, err := state.MigrationIDs()
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
-
-	var migrations []migration
-
-	migrationsDir := os.Getenv("MIGRATION_DIR")
-	if migrationsDir == "" {
-		migrationsDir = "db/migrations"
-	}
-
-	entries, err := os.ReadDir(migrationsDir)
+	applied, err := db.AppliedMigrations(state.DB)
 	if err != nil {
-		log.Println(err)
-		return
+		return fmt.Errorf("read migration history: %w", err)
 	}
 
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-
-		var m migration
-		m.id = e.Name()
-
-		switch db := state.DB.(type) {
-		case *sql.DB:
-			switch os.Getenv("DB_TYPE") {
-			case constants.DBTypePostgres:
-				if err := db.QueryRow(`SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE id = $1)`,
-					e.Name()).Scan(&m.applied); err != nil {
-					log.Println(err)
-					return
-				}
-			}
-		}
-
-		migrations = append(migrations, m)
+	unmatched := make(map[string]bool, len(applied))
+	for _, migration := range applied {
+		unmatched[migration.ID] = true
 	}
 
-	total := 0
-	applied := 0
-	nonApplied := 0
-	for i, m := range migrations {
-		var status string
-		var emoji string
-		if m.applied {
-			status = "Applied"
-			emoji = "✅"
-			applied++
+	appliedCount := 0
+	for _, id := range ids {
+		if unmatched[id] {
+			fmt.Fprintf(state.Out, "Applied  %s\n", id)
+			appliedCount++
+			delete(unmatched, id)
 		} else {
-			status = "Not applied"
-			emoji = "❌"
-			nonApplied++
+			fmt.Fprintf(state.Out, "Pending  %s\n", id)
 		}
-
-		fmt.Printf("[%d] [%s] %s - %s\n", i+1, emoji, m.id, status)
-		total++
+	}
+	for _, migration := range applied {
+		if unmatched[migration.ID] {
+			fmt.Fprintf(state.Out, "Missing  %s\n", migration.ID)
+		}
 	}
 
-	fmt.Printf("%d migrations found, %d applied, %d not applied.\n", total, applied, nonApplied)
+	fmt.Fprintf(state.Out, "%d migration(s) found, %d applied, %d not applied.\n",
+		len(ids), appliedCount, len(ids)-appliedCount)
+	if len(unmatched) > 0 {
+		fmt.Fprintf(state.Out, "%d applied migration(s) missing from disk.\n", len(unmatched))
+	}
+	return nil
 }

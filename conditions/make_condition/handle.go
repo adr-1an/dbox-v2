@@ -2,77 +2,45 @@ package make_condition
 
 import (
 	"app/app_state"
-	"database/sql"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
-func HandleMake(args []string, state *app_state.AppState) {
-	args = args[1:]
-
-	if len(args) < 1 {
-		fmt.Println("Usage: `make [name]`")
-		return
+func HandleMake(args []string, state *app_state.AppState) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: make <name>")
+	}
+	name := strings.ToLower(strings.Join(strings.Fields(args[0]), "_"))
+	if name == "" || strings.ContainsAny(name, "/\\\x00") {
+		return fmt.Errorf("invalid migration name %q", args[0])
+	}
+	if err := os.MkdirAll(state.MigrationDir, 0755); err != nil {
+		return err
 	}
 
-	name := args[0]
-	name = strings.ToLower(strings.Replace(name, " ", "_", -1))
-	currentTime := time.Now()
-	currentTimeStr := currentTime.Format("20060102150405.000")
-	name = fmt.Sprintf("%s_%s", currentTimeStr, name)
-
-	mainMigrationDir := os.Getenv("MIGRATION_DIR")
-	if mainMigrationDir == "" {
-		mainMigrationDir = "db/migrations"
+	id := fmt.Sprintf("%s_%s", time.Now().Format("20060102150405.000"), name)
+	dir := filepath.Join(state.MigrationDir, id)
+	if err := os.Mkdir(dir, 0755); err != nil {
+		return err
 	}
 
-	migrationDir := filepath.Join(mainMigrationDir, name)
-
-	if err := os.MkdirAll(migrationDir, 0755); err != nil {
-		log.Println(err)
-		return
+	upPath := filepath.Join(dir, "up.sql")
+	downPath := filepath.Join(dir, "down.sql")
+	if err := os.WriteFile(upPath, []byte("-- Up\n"), 0644); err != nil {
+		_ = os.Remove(upPath)
+		_ = os.Remove(dir)
+		return err
+	}
+	if err := os.WriteFile(downPath, []byte("-- Down\n"), 0644); err != nil {
+		_ = os.Remove(downPath)
+		_ = os.Remove(upPath)
+		_ = os.Remove(dir)
+		return err
 	}
 
-	var upPath string
-	var downPath string
-
-	switch state.DB.(type) {
-	case *sql.DB:
-		upPath = filepath.Join(migrationDir, "up.sql")
-		downPath = filepath.Join(migrationDir, "down.sql")
-
-	default:
-		fmt.Println("Unsupported DB type.")
-		return
-	}
-
-	upFile, err := os.Create(upPath)
-	if err != nil {
-		log.Println(err)
-		return
-	}
-	defer func() { _ = upFile.Close() }()
-
-	if _, err := upFile.WriteString("-- Up"); err != nil {
-		log.Println(err)
-		return
-	}
-
-	downFile, err := os.Create(downPath)
-	if err != nil {
-		log.Println(err)
-		return
-	}
-	defer func() { _ = downFile.Close() }()
-
-	if _, err := downFile.WriteString("-- Down"); err != nil {
-		log.Println(err)
-		return
-	}
-
-	fmt.Printf("Created migration `%s`.\n", name)
+	fmt.Fprintf(state.Out, "Created migration %s.\n", id)
+	return nil
 }

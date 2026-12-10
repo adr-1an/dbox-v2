@@ -1,29 +1,32 @@
 package db
 
 import (
+	"app/constants"
 	"database/sql"
-	"log"
-	"os"
+	"fmt"
 
 	_ "github.com/lib/pq"
+	_ "modernc.org/sqlite"
 )
 
-func dsn() string {
-	dsn := os.Getenv("DB_DSN")
+func Open(dbType, dsn string) (*sql.DB, error) {
+	switch dbType {
+	case "":
+		return nil, fmt.Errorf("set DB_TYPE to postgres or sqlite")
+	case constants.DBTypePostgres, constants.DBTypeSQLite:
+	default:
+		return nil, fmt.Errorf("unsupported DB_TYPE %q", dbType)
+	}
 	if dsn == "" {
-		log.Println("DB_DSN environment variable is not set.")
-		os.Exit(1)
+		return nil, fmt.Errorf("set DB_DSN to the database connection string")
 	}
-
-	return dsn
-}
-
-func InitPostgres() *sql.DB {
-	pool, err := sql.Open("postgres", dsn())
+	conn, err := sql.Open(dbType, dsn)
 	if err != nil {
-		log.Println(err)
-		os.Exit(1)
+		return nil, fmt.Errorf("open %s connection: %w", dbType, err)
 	}
-
-	return pool
+	if dbType == constants.DBTypeSQLite {
+		// In-memory SQLite databases belong to a single connection.
+		conn.SetMaxOpenConns(1)
+	}
+	return conn, nil
 }

@@ -3,58 +3,30 @@ package entry
 import (
 	"app/constants"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io"
 )
 
-func Info() {
-	app := filepath.Base(os.Args[0])
-
-	fmt.Printf(`%s - Help
+func Info(out io.Writer, program string) {
+	fmt.Fprintf(out, `%s - Database Toolbox
 
 Usage:
   %s <command> [options]
 
 Commands:
-  init
-    Initialize the database by creating the migrations table.
-    Options:
-      -v, --verbose    Show detailed output.
-    Example:
-      %s init -v
+  init                  Create the migrations table.
+  make <name>           Create up.sql and down.sql files.
+  up, migrate           Apply pending migrations.
+  down, rollback        Roll back the latest applied migration by default.
+  status, stat          List applied, pending, and missing migrations.
+  cleanup               Delete history records for missing migration folders.
+  shell, console        Run DBox commands in an interactive session.
+  help                  Show this help.
+  version               Show the DBox version.
 
-  make <name>
-    Create a new migration.
-    Example:
-      %s make create_users_table
+Options:
+  -c, --count <n>       Limit up or down to n migrations.
+  -v, --verbose         Show details for init, up, down, or cleanup.
 
-  up, migrate
-    Run pending migrations.
-    Options:
-      -c, --count <n>  Run only the next n migrations.
-      -v, --verbose    Show detailed output.
-    Example:
-      %s up -c 3 -v
-
-  down, rollback
-    Roll back migrations.
-    Options:
-      -c, --count <n>  Roll back only the last n migrations.
-    Example:
-      %s down -c 3
-
-  stat, status
-    Show migration status.
-    Example:
-      %s stat
-
-  cleanup
-    Delete migration records that no longer have matching directories.
-    Options:
-      -v, --verbose    Show detailed output.
-    Example:
-      %s cleanup -v
-`, constants.Name, app, app, app, app, app, app, app)
-
-	os.Exit(0)
+Inside the shell, type commands without the program name. Use exit or quit to leave.
+`, constants.Name, program)
 }

@@ -1,15 +1,16 @@
 package db
 
-import "database/sql"
+import (
+	"app/constants"
+	"database/sql"
+)
 
-func PostgresCheckMigrationsTable(db *sql.DB) (bool, error) {
-	var exists bool
-
-	if err := db.QueryRow(`SELECT EXISTS (
-    SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1
-)`, "schema_migrations").Scan(&exists); err != nil {
-		return false, err
+func CheckMigrationsTable(conn *sql.DB, dbType string) (bool, error) {
+	query := `SELECT to_regclass('schema_migrations') IS NOT NULL`
+	if dbType == constants.DBTypeSQLite {
+		query = `SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'schema_migrations')`
 	}
-
-	return exists, nil
+	var exists bool
+	err := conn.QueryRow(query).Scan(&exists)
+	return exists, err
 }
